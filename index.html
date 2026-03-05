@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>記漢字 - 兩列優化版</title>
+    <style>
+        :root {
+            --primary-red: #d63031;
+            --secondary-orange: #e67e22;
+            --success-green: #2ecc71;
+            --bg-pink: #fdf2f2;
+        }
+
+        body { 
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; 
+            background: var(--bg-pink); 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            margin: 0; 
+            padding: env(safe-area-inset-top) 10px 20px 10px; 
+            min-height: 100vh;
+            touch-action: manipulation; 
+            box-sizing: border-box;
+        }
+
+        h1 { color: var(--primary-red); margin: 15px 0 5px 0; font-size: clamp(1.8rem, 8vw, 2.5rem); text-align: center; }
+        .instructions { color: var(--secondary-orange); margin-bottom: 15px; font-size: 1.1em; font-weight: bold; text-align: center; }
+        
+        #phrase-display {
+            width: 100%;
+            max-width: 900px;
+            min-height: 80px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-content: flex-start;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #fff;
+            border-radius: 20px;
+            border: 3px dashed #fab1a0;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.05);
+            box-sizing: border-box;
+        }
+
+        .phrase-tag {
+            background: var(--success-green);
+            color: white;
+            padding: 8px 20px;
+            border-radius: 50px;
+            font-size: clamp(1.2rem, 4vw, 1.6rem);
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(46, 204, 113, 0.3);
+            animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* 核心遊戲容器 */
+        .game-container { 
+            position: relative; 
+            display: flex; 
+            justify-content: space-around; 
+            width: 100%; 
+            max-width: 950px; 
+            background: white; 
+            padding: 20px; 
+            border-radius: 25px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1); 
+            box-sizing: border-box; 
+            gap: 15px;
+        }
+
+        /* 手機端兩列並排優化 */
+        @media (max-width: 600px) {
+            .game-container { 
+                padding: 15px 10px;
+                gap: 10px;
+            }
+            .column { 
+                width: 48% !important; /* 確保兩列並排 */
+                gap: 10px !important; 
+            }
+            .item { 
+                width: 100% !important; 
+                font-size: 1.2rem !important; 
+                padding: 15px 5px !important;
+                border-radius: 10px !important;
+            }
+        }
+
+        .column { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 15px; 
+            width: 45%; 
+            justify-content: center; 
+            align-items: center; 
+        }
+        
+        .item { 
+            width: 100%;
+            padding: 18px 10px; 
+            border: 2px solid #fab1a0; 
+            border-radius: 15px; 
+            cursor: pointer; 
+            background: #fff; 
+            text-align: center; 
+            transition: all 0.2s; 
+            user-select: none; 
+            font-size: clamp(1.3rem, 4.5vw, 1.8rem); 
+            font-weight: bold;
+            color: #2d3436;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+        }
+
+        .item:hover:not(.vanish) { border-color: var(--primary-red); background: #fff5f5; }
+        .item.selected { background: #ffeaa7; border-color: #fdcb6e; box-shadow: 0 0 12px rgba(253, 203, 110, 0.6); transform: scale(1.03); }
+        .item.vanish { transform: scale(0); opacity: 0; pointer-events: none; }
+
+        #message { margin-top: 15px; font-size: 1.2em; font-weight: bold; height: 35px; color: #34495e; text-align: center; }
+        
+        #overlay {
+            position: fixed; inset: 0; background: rgba(214, 48, 49, 0.98); 
+            z-index: 1000; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; color: white; padding: 20px; text-align: center;
+        }
+        #overlay h2 { font-size: 2.5rem; margin-bottom: 10px; }
+        #overlay button {
+            padding: 18px 50px; font-size: 1.6rem; border-radius: 50px; border: none;
+            background: white; color: var(--primary-red); cursor: pointer; margin-top: 30px; font-weight: bold;
+        }
+        @keyframes pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+    <div id="overlay" onclick="startByOverlay()">
+        <h2>🎨 記漢字</h2>
+        <p>點擊漢字，再點擊對應拼音！</p>
+        <button>開始挑戰 ⭐</button>
+    </div>
+
+    <h1>記漢字 ⭐</h1>
+    <div id="phrase-display"></div>
+    <div id="message"></div>
+
+    <div class="game-container" id="gameBoard">
+        <div class="column" id="charCol"></div>
+        <div class="column" id="pinyinCol"></div>
+    </div>
+
+    <script>
+        // 從圖片中提取的生詞數據
+        const vocabData = [
+            { cn: '近代', py: 'jìn dài' }, { cn: '去世', py: 'qù shì' }, { cn: '技巧', py: 'jì qiǎo' },
+            { cn: '純熟', py: 'chún shú' }, { cn: '清晰', py: 'qīng xī' }, { cn: '細節', py: 'xì jié' },
+            { cn: '題材', py: 'tí cái' }, { cn: '一直', py: 'yì zhí' }, { cn: '清新', py: 'qīng xīn' },
+            { cn: '鮮麗', py: 'xiān lì' }, { cn: '用心', py: 'yòng xīn' }, { cn: '從此', py: 'cóng cǐ' },
+            { cn: '死板', py: 'sǐ bǎn' }, { cn: '活生生', py: 'huó shēng shēng' }, { cn: '觀察', py: 'guān chá' },
+            { cn: '立刻', py: 'lì kè' }, { cn: '薄', py: 'báo' }, { cn: '活蹦亂跳', py: 'huó bèng luàn tiào' }
+        ];
+
+        let firstSelection = null;
+        let matchedCount = 0;
+        const ROUND_SIZE = 6; 
+
+        function startByOverlay() {
+            document.getElementById('overlay').style.display = 'none';
+            init();
+        }
+
+        function speak(text) {
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'zh-CN'; 
+            msg.rate = 0.85; 
+            window.speechSynthesis.speak(msg);
+        }
+
+        function playSound(isSuccess) {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.frequency.setValueAtTime(isSuccess ? 1000 : 250, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+            } catch(e) {}
+        }
+
+        function init() {
+            const charCol = document.getElementById('charCol');
+            const pinyinCol = document.getElementById('pinyinCol');
+            charCol.innerHTML = ''; pinyinCol.innerHTML = '';
+            document.getElementById('phrase-display').innerHTML = '';
+            matchedCount = 0; firstSelection = null;
+            document.getElementById('message').innerText = "請配對漢字與拼音！";
+
+            const currentRound = [...vocabData].sort(() => Math.random() - 0.5).slice(0, ROUND_SIZE);
+            const chars = [...currentRound].sort(() => Math.random() - 0.5);
+            const pinyins = [...currentRound].sort(() => Math.random() - 0.5);
+
+            chars.forEach(item => charCol.appendChild(createItem(item.cn, item.cn, 'char')));
+            pinyins.forEach(item => pinyinCol.appendChild(createItem(item.py, item.cn, 'pinyin')));
+        }
+
+        function createItem(display, matchValue, type) {
+            const div = document.createElement('div');
+            div.className = 'item';
+            div.innerText = display;
+            div.dataset.match = matchValue;
+            div.dataset.type = type;
+            
+            div.onclick = () => {
+                if (div.classList.contains('vanish')) return;
+                if (type === 'char') speak(display);
+                
+                if (firstSelection && firstSelection.dataset.type === type) {
+                    firstSelection.classList.remove('selected');
+                    firstSelection = div;
+                    div.classList.add('selected');
+                    return;
+                }
+
+                if (!firstSelection) {
+                    firstSelection = div;
+                    div.classList.add('selected');
+                } else {
+                    if (div.dataset.match === firstSelection.dataset.match) {
+                        playSound(true);
+                        div.classList.add('vanish');
+                        firstSelection.classList.add('vanish');
+                        
+                        const tag = document.createElement('div');
+                        tag.className = 'phrase-tag';
+                        tag.innerText = div.dataset.match;
+                        document.getElementById('phrase-display').appendChild(tag);
+                        
+                        document.getElementById('message').innerText = "太棒了！✔️";
+                        matchedCount++;
+                        
+                        if (matchedCount === ROUND_SIZE) {
+                            document.getElementById('message').innerText = "🎉 挑戰成功！";
+                            setTimeout(init, 3000);
+                        }
+                    } else {
+                        playSound(false);
+                        document.getElementById('message').innerText = "再試一次哦！❌";
+                        firstSelection.classList.remove('selected');
+                    }
+                    firstSelection = null;
+                }
+            };
+            return div;
+        }
+    </script>
+</body>
+</html>
